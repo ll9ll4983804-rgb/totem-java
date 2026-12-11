@@ -13,21 +13,24 @@ jobs:
           distribution: temurin
           java-version: '25'
 
-      # Start from Fabric's official example mod, so the Gradle wrapper and Loom version are the ones
-      # Fabric maintains; then point it at Minecraft 26.2 and drop in our own source.
+      # Unpack the committed source update ZIP, then build it with the official Fabric template.
       - name: Get the official Fabric template
         run: |
+          set -e
+          mkdir -p "$RUNNER_TEMP/totem-update"
+          unzip -q totem-26.4-update.zip -d "$RUNNER_TEMP/totem-update"
+          SOURCE_DIR="$RUNNER_TEMP/totem-update/totem-26.4-update/src"
+          test -d "$SOURCE_DIR"
           git clone --depth 1 https://github.com/FabricMC/fabric-example-mod.git "$RUNNER_TEMP/tpl"
           rm -rf "$RUNNER_TEMP/tpl/.git" "$RUNNER_TEMP/tpl/src"
-          cp -r src "$RUNNER_TEMP/tpl/src"
+          cp -r "$SOURCE_DIR" "$RUNNER_TEMP/tpl/src"
           cd "$RUNNER_TEMP/tpl"
           echo "--- gradle.properties before ---"
           cat gradle.properties
-          sed -i 's/^minecraft_version=.*/minecraft_version=26.2/' gradle.properties
+          sed -i 's/^minecraft_version=.*/minecraft_version=26.4/' gradle.properties
           sed -i 's/^loader_version=.*/loader_version=0.20.1/' gradle.properties
-          sed -i 's/^fabric_version=.*/fabric_version=0.161.0+26.2/' gradle.properties
-          sed -i 's/^mod_version=.*/mod_version=1.0.0/' gradle.properties
-          sed -i 's/^archives_base_name=.*/archives_base_name=totem-helper/' gradle.properties
+          sed -i 's/^fabric_api_version=.*/fabric_api_version=0.169.3+26.4/' gradle.properties
+          sed -i 's/^version=.*/version=1.0.0/' gradle.properties
           echo "--- gradle.properties after ---"
           cat gradle.properties
 

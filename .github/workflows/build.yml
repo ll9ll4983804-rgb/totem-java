@@ -2,34 +2,50 @@ name: build-jar
 on:
   push:
   workflow_dispatch:
+env:
+  MC_VERSION: "26.3"
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
+      # The repo holds the source as a zip, so unpack it first to get src/.
+      - name: Unpack the update zip
+        run: |
+          unzip -o totem-26.4-update.zip -d "$RUNNER_TEMP/upd"
+          SRC="$RUNNER_TEMP/upd/totem-26.4-update/src"
+          # Make the mod accept the Minecraft version chosen above.
+          sed -i "s/\"minecraft\": \"[^\"]*\"/\"minecraft\": \"~${MC_VERSION}\"/" "$SRC/main/resources/fabric.mod.json"
+          grep minecraft "$SRC/main/resources/fabric.mod.json"
+          echo "SRC=$SRC" >> "$GITHUB_ENV"
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '25'
 
-      # Unpack the committed source update ZIP, then build it with the official Fabric template.
+      # Start from Fabric's official example mod, then set the toolchain and copy in our source.
       - name: Get the official Fabric template
         run: |
-          set -e
-          mkdir -p "$RUNNER_TEMP/totem-update"
-          unzip -q totem-26.4-update.zip -d "$RUNNER_TEMP/totem-update"
-          SOURCE_DIR="$RUNNER_TEMP/totem-update/totem-26.4-update/src"
-          test -d "$SOURCE_DIR"
           git clone --depth 1 https://github.com/FabricMC/fabric-example-mod.git "$RUNNER_TEMP/tpl"
           rm -rf "$RUNNER_TEMP/tpl/.git" "$RUNNER_TEMP/tpl/src"
-          cp -r "$SOURCE_DIR" "$RUNNER_TEMP/tpl/src"
+          cp -r "$SRC" "$RUNNER_TEMP/tpl/src"
           cd "$RUNNER_TEMP/tpl"
+
+          # Latest Fabric API built for this Minecraft version, and the latest stable loader.
+          API=$(curl -fsSL https://maven.fabricmc.net/net/fabricmc/fabric-api/fabric-api/maven-metadata.xml \
+            | grep -o "<version>[^<]*+${MC_VERSION}</version>" | sed 's/<[^>]*>//g' | sort -V | tail -1)
+          LOADER=$(curl -fsSL https://meta.fabricmc.net/v2/versions/loader \
+            | python3 -c "import json,sys; print(next(v['version'] for v in json.load(sys.stdin) if v['stable']))")
+          echo "Fabric API: $API   Loader: $LOADER"
+          if [ -z "$API" ]; then echo "No Fabric API found for ${MC_VERSION}"; exit 1; fi
+
           echo "--- gradle.properties before ---"
           cat gradle.properties
-          sed -i 's/^minecraft_version=.*/minecraft_version=26.4/' gradle.properties
-          sed -i 's/^loader_version=.*/loader_version=0.20.1/' gradle.properties
-          sed -i 's/^fabric_api_version=.*/fabric_api_version=0.169.3+26.4/' gradle.properties
+          sed -i "s/^minecraft_version=.*/minecraft_version=${MC_VERSION}/" gradle.properties
+          sed -i "s/^loader_version=.*/loader_version=${LOADER}/" gradle.properties
+          sed -i "s/^fabric_api_version=.*/fabric_api_version=${API}/" gradle.properties
           sed -i 's/^version=.*/version=1.0.0/' gradle.properties
           echo "--- gradle.properties after ---"
           cat gradle.properties
@@ -43,8 +59,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: totem-helper-jar
+          name: totem-helper-jar-${{ env.MC_VERSION }}
           path: |
             ${{ runner.temp }}/tpl/build/libs/*.jar
             !${{ runner.temp }}/tpl/build/libs/*-sources.jar
-            

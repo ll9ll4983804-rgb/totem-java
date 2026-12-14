@@ -3,7 +3,7 @@ on:
   push:
   workflow_dispatch:
 env:
-  MC_VERSION: "26.3"
+  MC_VERSION: "26.2"
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -13,8 +13,8 @@ jobs:
       # The repo holds the source as a zip, so unpack it first to get src/.
       - name: Unpack the update zip
         run: |
-          unzip -o totem-26.4-update.zip -d "$RUNNER_TEMP/upd"
-          SRC="$RUNNER_TEMP/upd/totem-26.4-update/src"
+          unzip -o totem-helper-src.zip -d "$RUNNER_TEMP/upd"
+          SRC="$RUNNER_TEMP/upd/src"
           # Make the mod accept the Minecraft version chosen above.
           sed -i "s/\"minecraft\": \"[^\"]*\"/\"minecraft\": \"~${MC_VERSION}\"/" "$SRC/main/resources/fabric.mod.json"
           grep minecraft "$SRC/main/resources/fabric.mod.json"
